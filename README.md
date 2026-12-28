@@ -196,3 +196,32 @@ dominated total time. For the separate single-source workload, Dijkstra
 took 0.235 ms and Δ-stepping took 2.581 ms with one worker and 29.613 ms
 with eight. Small frontiers and repeated thread synchronization may make
 this a poor workload for this implementation of Δ-stepping.
+
+## Simulation handoff
+
+Run `make trips` for the [standalone replay](examples/trips.c). The
+[trip helpers](include/trips.h) keep vehicle positions and reservations in
+the simulation. Call them in this order each round.
+
+1. Apply all current travel-time changes in one `router_update`. On failure,
+   keep the previous version or retry with corrected inputs.
+2. For new trips use origin and destination. For a moving vehicle call
+   `request_after_edge` and keep the occupied road. Submit only affected
+   vehicles in one `router_batch`. The result order matches the request order.
+3. Check each status. If no path exists, the simulation decides whether to
+   wait or retry. For each valid option, call `path_arrival_ms` with the
+   absolute time the vehicle will finish its current road. The callback
+   returns a **duration** at each predicted entry time. Reject an arrival
+   of `UINT64_MAX`. Apply reservation and switching rules in vehicle
+   priority order.
+4. Move the chosen suffix into a separate, unused `Path` with
+   `result_take_path`. This removes the option and shifts later indices.
+   Destroy the remaining options with `result_destroy`. Release the old
+   suffix with `path_destroy` before replacing it. Never free a pointer
+   into the middle of the original path.
+
+The replay plans three departures before a scripted slowdown, reconsiders
+each vehicle on the approach road and reports completion, travel time and
+reroutes. Its forecast knows the exact future slowdown. The example checks
+the API and time arithmetic. Measuring prediction quality requires the
+team's traffic simulation and reservation model.

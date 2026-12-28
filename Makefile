@@ -7,14 +7,18 @@ CFLAGS = -std=c17 -O3 -Wall -Wextra -Wpedantic
 CPPFLAGS = -Iinclude -Isrc -Ibench
 OPENMP = -fopenmp
 LDLIBS = -lm
-SRC = src/graph.c src/heap.c src/dijkstra.c src/router.c src/alternatives.c
+SRC = src/trips.c src/graph.c src/heap.c src/dijkstra.c src/router.c src/alternatives.c
 SRC += src/cch_build.c src/cch_metric.c src/cch_query.c
-HEADERS = include/routing.h src/graph.h src/search.h src/cch.h
-TESTS = build/test_graph build/test_routes build/test_alternatives build/test_parallel build/test_cch build/test_compare
+HEADERS = include/trips.h include/routing.h src/graph.h src/search.h src/cch.h
+TESTS = build/test_graph build/test_routes build/test_alternatives build/test_parallel build/test_cch build/test_compare build/test_trips
 
-.PHONY: test demo bench bench-map clean
-test: $(TESTS)
+.PHONY: test trips demo bench bench-map clean
+test: $(TESTS) build/trips
 	@for t in $(TESTS); do ./$$t || exit 1; done
+	./build/trips
+
+trips: build/trips
+	./build/trips
 
 demo: build/demo
 	./build/demo
@@ -28,11 +32,12 @@ bench-map: build/map
 
 build/map: bench/map.c
 build/test_compare build/map: bench/crp.c bench/delta.c bench/compare.h
+build/trips: examples/trips.c
 build/demo: examples/demo.c
 build/bench: bench/routing.c
 $(TESTS): build/%: tests/%.c
 
-$(TESTS) build/demo build/bench build/map: $(SRC) $(HEADERS) Makefile
+$(TESTS) build/demo build/trips build/bench build/map: $(SRC) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(OPENMP) $(filter %.c,$^) -o $@ $(LDLIBS)
 
