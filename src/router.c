@@ -60,7 +60,7 @@ int router_enable_cch(Router *r)
             return -1;
         }
     }
-    cch_customize(cch, r->graph, r->times);
+    cch_customize(cch, r->graph, r->times, r->worker_count);
     r->cch = cch;
     return 0;
 }
@@ -101,7 +101,7 @@ int router_update(Router *r, const Update *changes, size_t n)
         r->next[changes[i].edge] = changes[i].time_ms;
 
     if (r->cch)
-        cch_customize(r->cch, r->graph, r->next);
+        cch_customize(r->cch, r->graph, r->next, r->worker_count);
     TimeMs *old = r->times;
     r->times = r->next;
     r->next = old;

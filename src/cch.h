@@ -15,16 +15,26 @@ typedef struct {
     Segment up, down;
 } Arc;
 
+// Both input arcs start at the same lower-ranked junction.
+typedef struct {
+    Arc *first, *second, *target;
+} Triangle;
+
 typedef struct {
     Arc *arcs;
     size_t count;
     NodeId rank, parent;
+    size_t level;
+    Triangle *triangles;
+    size_t triangle_count;
 } CchNode;
 
 typedef struct {
     size_t count;
     CchNode *nodes;
     NodeId *order;
+    size_t levels, *offset;
+    Segment **direct;
 } Cch;
 
 typedef struct {
@@ -35,7 +45,8 @@ typedef struct {
 
 Cch *cch_build(const RoadGraph *g);
 void cch_destroy(Cch *cch);
-void cch_customize(Cch *cch, const RoadGraph *g, const TimeMs *times);
+int cch_prepare(Cch *cch, const RoadGraph *g);
+void cch_customize(Cch *cch, const RoadGraph *g, const TimeMs *times, int workers);
 RouteStatus cch_query(const Cch *cch, Label *labels, Request q, Path *path);
 
 #endif

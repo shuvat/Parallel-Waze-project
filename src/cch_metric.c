@@ -1,55 +1,113 @@
 #include "cch.h"
 
-#include <stdbool.h>
 #include <stdlib.h>
 
-// Each pair is stored once at its lower-ranked endpoint, with two costs.
-static Segment *segment(Cch *cch, NodeId a, NodeId b)
+static Arc *find_arc(CchNode *node, NodeId to)
 {
-    bool up = cch->nodes[a].rank < cch->nodes[b].rank;
-    CchNode *node = &cch->nodes[up ? a : b];
-    NodeId high = up ? b : a;
-    for (size_t i = 0; i < node->count; i++) {
-        Arc *arc = &node->arcs[i];
-        if (arc->to == high)
-            return up ? &arc->up : &arc->down;
-    }
-    abort(); // A missing pair violates the elimination invariant.
+    for (size_t i = 0; i < node->count; i++)
+        if (node->arcs[i].to == to)
+            return &node->arcs[i];
+    return NULL;
 }
 
-void cch_customize(Cch *cch, const RoadGraph *g, const TimeMs *times)
+// The graph is fixed. Map each input road and each possible two-hop
+// improvement to its output arc once, before changing any costs.
+int cch_prepare(Cch *cch, const RoadGraph *g)
 {
-    for (size_t v = 0; v < cch->count; v++) {
-        CchNode *node = &cch->nodes[v];
-        for (size_t i = 0; i < node->count; i++) {
-            node->arcs[i].up = (Segment){.cost = UINT64_MAX};
-            node->arcs[i].down = (Segment){.cost = UINT64_MAX};
-        }
-    }
+    CchNode *nodes = cch->nodes;
+    cch->direct = calloc(g->edge_count, sizeof(Segment *));
+    cch->offset = calloc(cch->count + 1, sizeof(size_t));
+    if ((!cch->direct && g->edge_count) || !cch->offset)
+        return -1;
     for (size_t i = 0; i < g->edge_count; i++) {
-        Road road = g->roads[i];
-        if (road.from == road.to)
+        NodeId a = g->roads[i].from, b = g->roads[i].to;
+        if (a == b)
             continue;
-        Segment *s = segment(cch, road.from, road.to);
-        if (times[i] < s->cost)
-            *s = (Segment){.cost = times[i], .edge = i};
+        int up = nodes[a].rank < nodes[b].rank;
+        Arc *arc = up ? find_arc(&nodes[a], b) : find_arc(&nodes[b], a);
+        if (!arc)
+            return -1;
+        cch->direct[i] = up ? &arc->up : &arc->down;
     }
 
-    // In ascending rank, try each directed detour a -> v -> b.
-    // Both child costs are final when v is reached.
     for (size_t rank = 0; rank < cch->count; rank++) {
-        CchNode *v = &cch->nodes[cch->order[rank]];
-        for (size_t i = 0; i < v->count; i++) {
-            Segment *left = &v->arcs[i].down;
-            for (size_t j = 0; j < v->count; j++) {
-                Segment *right = &v->arcs[j].up;
-                if (i == j || right->cost >= UINT64_MAX - left->cost)
+        CchNode *via = &nodes[cch->order[rank]];
+        for (size_t i = 0; i < via->count; i++) {
+            Arc *a = &via->arcs[i];
+            CchNode *owner = &nodes[a->to];
+            if (owner->level <= via->level)
+                owner->level = via->level + 1;
+            for (size_t j = 0; j < via->count; j++) {
+                Arc *b = &via->arcs[j];
+                if (owner->rank >= nodes[b->to].rank)
                     continue;
-                Segment *s = segment(cch, v->arcs[i].to, v->arcs[j].to);
-                TimeMs cost = left->cost + right->cost;
-                if (cost < s->cost)
-                    *s = (Segment){.cost = cost, .left = left, .right = right};
+                Arc *target = find_arc(owner, b->to);
+                if (!target)
+                    return -1;
+                size_t n = owner->triangle_count;
+                Triangle *list = realloc(owner->triangles, (n + 1) * sizeof(Triangle));
+                if (!list)
+                    return -1;
+                owner->triangles = list;
+                list[owner->triangle_count++] = (Triangle){a, b, target};
             }
+        }
+        if (via->level >= cch->levels)
+            cch->levels = via->level + 1;
+        cch->offset[via->level]++;
+    }
+
+    // Group vertices by level. Filling backwards restores each start offset.
+    for (size_t i = 1; i <= cch->levels; i++)
+        cch->offset[i] += cch->offset[i - 1];
+    for (size_t v = 0; v < cch->count; v++)
+        cch->order[--cch->offset[nodes[v].level]] = v;
+    return 0;
+}
+
+static void relax(Segment *target, const Segment *left, const Segment *right)
+{
+    if (left->cost < target->cost && right->cost < target->cost - left->cost)
+        *target = (Segment){.cost = left->cost + right->cost, .left = left, .right = right};
+}
+
+static void customize_node(Cch *cch, const RoadGraph *g, const TimeMs *times, NodeId v)
+{
+    CchNode *node = &cch->nodes[v];
+    for (size_t i = 0; i < node->count; i++) {
+        node->arcs[i].up = (Segment){.cost = UINT64_MAX};
+        node->arcs[i].down = (Segment){.cost = UINT64_MAX};
+    }
+
+    // The lower endpoint owns both directions, including parallel roads.
+    const Adjacency *adj[] = {&g->outgoing, &g->incoming};
+    for (int d = 0; d < 2; d++) {
+        for (size_t i = adj[d]->offset[v]; i < adj[d]->offset[v + 1]; i++) {
+            EdgeId id = adj[d]->ids[i];
+            NodeId other = d ? g->roads[id].from : g->roads[id].to;
+            if (node->rank >= cch->nodes[other].rank)
+                continue;
+            Segment *s = cch->direct[id];
+            if (times[id] < s->cost)
+                *s = (Segment){.cost = times[id], .edge = id};
+        }
+    }
+    for (size_t i = 0; i < node->triangle_count; i++) {
+        Triangle t = node->triangles[i];
+        relax(&t.target->up, &t.first->down, &t.second->up);
+        relax(&t.target->down, &t.second->down, &t.first->up);
+    }
+}
+
+void cch_customize(Cch *cch, const RoadGraph *g, const TimeMs *times, int workers)
+{
+    // Each level reads only earlier levels. The implicit barrier is required.
+    #pragma omp parallel num_threads(workers) if(workers > 1)
+    {
+        for (size_t l = 0; l < cch->levels; l++) {
+            #pragma omp for schedule(static)
+            for (size_t i = cch->offset[l]; i < cch->offset[l + 1]; i++)
+                customize_node(cch, g, times, cch->order[i]);
         }
     }
 }

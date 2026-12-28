@@ -85,6 +85,8 @@ Cch *cch_build(const RoadGraph *g)
                 node->parent = u;
         }
     }
+    if (cch_prepare(cch, g))
+        goto error;
     return cch;
 
 error:
@@ -96,8 +98,12 @@ void cch_destroy(Cch *cch)
 {
     if (!cch)
         return;
-    for (size_t i = 0; i < cch->count; i++)
+    for (size_t i = 0; i < cch->count; i++) {
         free(cch->nodes[i].arcs);
+        free(cch->nodes[i].triangles);
+    }
+    free(cch->direct);
+    free(cch->offset);
     free(cch->nodes);
     free(cch->order);
     free(cch);

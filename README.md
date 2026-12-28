@@ -64,8 +64,10 @@ use bounded Dijkstra searches. Equal-cost paths may use different roads.
 
 This first version targets small graphs. It chooses the lowest-degree
 remaining junction with a linear scan at each elimination, so ordering
-alone takes quadratic time. A nonempty update refreshes all shortcut
-weights serially before the next parallel batch. The graph topology stays
+alone takes quadratic time. A nonempty update refreshes shortcut
+weights in parallel by dependency level before the next batch. The lower-ranked
+endpoint owns both directions of each shortcut. A barrier separates levels.
+The graph topology stays
 fixed. The router expands shortcuts back to the original road IDs.
 
 ### Sample grid results
