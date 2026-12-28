@@ -10,6 +10,7 @@ struct Router {
     uint64_t version;
     int worker_count;
     Worker *workers;
+    Cch *cch;
 };
 
 Router *router_create(const RoadGraph *graph, int workers)
@@ -39,6 +40,31 @@ Router *router_create(const RoadGraph *graph, int workers)
     return r;
 }
 
+int router_enable_cch(Router *r)
+{
+    if (!r)
+        return -1;
+    if (r->cch)
+        return 0;
+    Cch *cch = cch_build(r->graph);
+    if (!cch)
+        return -1;
+    for (int i = 0; i < r->worker_count; i++) {
+        r->workers[i].labels = malloc(2 * cch->count * sizeof(Label));
+        if (!r->workers[i].labels) {
+            for (int j = 0; j < i; j++) {
+                free(r->workers[j].labels);
+                r->workers[j].labels = NULL;
+            }
+            cch_destroy(cch);
+            return -1;
+        }
+    }
+    cch_customize(cch, r->graph, r->times);
+    r->cch = cch;
+    return 0;
+}
+
 void router_destroy(Router *r)
 {
     if (!r)
@@ -47,7 +73,9 @@ void router_destroy(Router *r)
         search_destroy(&r->workers[i].forward);
         search_destroy(&r->workers[i].backward);
         search_destroy(&r->workers[i].local);
+        free(r->workers[i].labels);
     }
+    cch_destroy(r->cch);
     free(r->workers);
     free(r->times);
     free(r->next);
@@ -72,6 +100,8 @@ int router_update(Router *r, const Update *changes, size_t n)
     for (size_t i = 0; i < n; i++)
         r->next[changes[i].edge] = changes[i].time_ms;
 
+    if (r->cch)
+        cch_customize(r->cch, r->graph, r->next);
     TimeMs *old = r->times;
     r->times = r->next;
     r->next = old;
@@ -87,8 +117,12 @@ static Result route_one(const Router *r, Worker *worker, Request q, size_t max_p
         result.status = BAD_NODE;
         return result;
     }
-    dijkstra(&worker->forward, g, r->times, q, false, UINT64_MAX);
-    result.status = build_path(&worker->forward, g, q, &result.paths[0]);
+    if (r->cch) {
+        result.status = cch_query(r->cch, worker->labels, q, &result.paths[0]);
+    } else {
+        dijkstra(&worker->forward, g, r->times, q, false, UINT64_MAX);
+        result.status = build_path(&worker->forward, g, q, &result.paths[0]);
+    }
     if (result.status != ROUTE_OK)
         return result;
 

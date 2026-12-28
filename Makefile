@@ -8,8 +8,9 @@ CPPFLAGS = -Iinclude -Isrc
 OPENMP = -fopenmp
 LDLIBS = -lm
 SRC = src/graph.c src/heap.c src/dijkstra.c src/router.c src/alternatives.c
-HEADERS = include/routing.h src/graph.h src/search.h
-TESTS = build/test_graph build/test_routes build/test_alternatives build/test_parallel
+SRC += src/cch_build.c src/cch_metric.c src/cch_query.c
+HEADERS = include/routing.h src/graph.h src/search.h src/cch.h
+TESTS = build/test_graph build/test_routes build/test_alternatives build/test_parallel build/test_cch
 
 .PHONY: test demo bench clean
 test: $(TESTS)

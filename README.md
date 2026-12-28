@@ -52,3 +52,16 @@ Speedup uses the median combined update and batch time relative to the
 serial run with the same workload. Throughput counts requests per second
 during the batch. The last column counts requests with at least two paths
 as a percentage of all timed requests. Setup and result destruction are excluded.
+
+## Optional CCH routing
+
+Dijkstra is the default. Call `router_enable_cch(router)` between batches to
+build a Customizable Contraction Hierarchy. Check for a zero return value.
+The same batch API now uses CCH for the fastest path. Alternatives still
+use bounded Dijkstra searches. Equal-cost paths may use different roads.
+
+This first version targets small graphs. It chooses the lowest-degree
+remaining junction with a linear scan at each elimination, so ordering
+alone takes quadratic time. A nonempty update refreshes all shortcut
+weights serially before the next parallel batch. The graph topology stays
+fixed. The router expands shortcuts back to the original road IDs.

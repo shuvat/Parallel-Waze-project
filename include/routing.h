@@ -44,6 +44,8 @@ typedef struct {
 
 // The graph must outlive its router. Call update and batch synchronously.
 Router *router_create(const RoadGraph *graph, int workers);
+// Optional minimum-degree CCH for small maps. Failure keeps Dijkstra active.
+int router_enable_cch(Router *r);
 void router_destroy(Router *r);
 
 // A nonempty, valid update advances the version once. UINT64_MAX closes a road.

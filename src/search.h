@@ -1,7 +1,7 @@
 #ifndef SEARCH_H
 #define SEARCH_H
 
-#include "graph.h"
+#include "cch.h"
 #include <stdbool.h>
 
 typedef struct {
@@ -33,6 +33,7 @@ RouteStatus build_path(const Search *s, const RoadGraph *g, Request request, Pat
 
 typedef struct {
     Search forward, backward, local;
+    Label *labels;
 } Worker;
 
 RouteStatus alternatives(Worker *worker, const RoadGraph *g, const TimeMs *times,

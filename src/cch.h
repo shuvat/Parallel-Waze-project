@@ -1,0 +1,41 @@
+#ifndef CCH_H
+#define CCH_H
+
+#include "graph.h"
+
+// A directed shortcut expands to either one road or two shorter shortcuts.
+typedef struct Segment {
+    TimeMs cost;
+    EdgeId edge;
+    const struct Segment *left, *right;
+} Segment;
+
+typedef struct {
+    NodeId to;
+    Segment up, down;
+} Arc;
+
+typedef struct {
+    Arc *arcs;
+    size_t count;
+    NodeId rank, parent;
+} CchNode;
+
+typedef struct {
+    size_t count;
+    CchNode *nodes;
+    NodeId *order;
+} Cch;
+
+typedef struct {
+    TimeMs cost;
+    NodeId previous;
+    const Segment *segment;
+} Label;
+
+Cch *cch_build(const RoadGraph *g);
+void cch_destroy(Cch *cch);
+void cch_customize(Cch *cch, const RoadGraph *g, const TimeMs *times);
+RouteStatus cch_query(const Cch *cch, Label *labels, Request q, Path *path);
+
+#endif
