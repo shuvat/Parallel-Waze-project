@@ -53,10 +53,14 @@ static double median(double *values)
 }
 
 static double measure(const RoadGraph *g, const Request *requests, int n,
-                      int paths, int percent, int workers, double baseline)
+                      int paths, int percent, int workers, double baseline, int use_cch)
 {
+    double start_setup = omp_get_wtime();
     Router *r = router_create(g, workers);
     require(r != NULL);
+    if (use_cch)
+        require(!router_enable_cch(r));
+    double setup_ms = (omp_get_wtime() - start_setup) * 1000;
     size_t count = graph_edge_count(g) * percent / 100;
     Update *updates = calloc(count, sizeof(Update));
     require(!count || updates != NULL);
@@ -87,8 +91,9 @@ static double measure(const RoadGraph *g, const Request *requests, int n,
         }
     }
     double total = median(total_ms), batch = median(batch_ms);
-    printf("%d,%d,%d,%d,%.4f,%.4f,%.4f,%.2f,%.1f,%.1f\n",
-           n, paths, percent, workers, median(update_ms), batch, total,
+    printf("%s,%d,%d,%d,%d,%.4f,%.4f,%.4f,%.4f,%.2f,%.1f,%.1f\n",
+           use_cch ? "cch" : "dijkstra", n, paths, percent, workers,
+           setup_ms, median(update_ms), batch, total,
            workers == 1 ? 1.0 : baseline / total, batch > 0 ? n * 1000 / batch : 0,
            100.0 * with_alternative / (n * RUNS));
     free(updates);
@@ -114,14 +119,20 @@ int main(void)
     }
     fprintf(stderr, "%zu nodes, %zu roads, median of %d runs\n",
             graph_node_count(g), graph_edge_count(g), RUNS);
-    puts("requests,paths,changed_pct,workers,update_ms,batch_ms,total_ms,speedup,routes_s,alternatives_pct");
+    puts("backend,requests,paths,changed_pct,workers,setup_ms,update_ms,batch_ms,"
+         "total_ms,speedup,routes_s,alternatives_pct");
     int sizes[] = {1, 100, 1000}, percentages[] = {0, 1, 10};
-    for (int i = 0; i < 3; i++)
-        for (int paths = 1; paths <= 3; paths += 2)
+    for (int i = 0; i < 3; i++) {
+        for (int paths = 1; paths <= 3; paths += 2) {
             for (int j = 0; j < 3; j++) {
-                double base = measure(g, requests, sizes[i], paths, percentages[j], 1, 0);
-                for (int w = 2; w <= 8 && w <= sizes[i] && w <= max_workers; w *= 2)
-                    measure(g, requests, sizes[i], paths, percentages[j], w, base);
+                for (int cch = 0; cch <= 1; cch++) {
+                    int n = sizes[i], pct = percentages[j];
+                    double base = measure(g, requests, n, paths, pct, 1, 0, cch);
+                    for (int w = 2; w <= 8 && w <= n && w <= max_workers; w *= 2)
+                        measure(g, requests, n, paths, pct, w, base, cch);
+                }
             }
+        }
+    }
     graph_destroy(g);
 }

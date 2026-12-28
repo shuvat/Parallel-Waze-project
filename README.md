@@ -1,7 +1,7 @@
 # Parallel Waze
 
-The routing library uses C17. Run `make test` from the repository root with
-GCC with OpenMP and Make. The Makefile defaults to `gcc-15` on macOS and `gcc` on Linux.
+The routing library uses C17. Run `make test` from the repository root.
+You need Make and GCC with OpenMP. The Makefile defaults to `gcc-15` on macOS and `gcc` on Linux.
 Override with `make CC=your-compiler test`.
 
 ## Road graph
@@ -45,13 +45,15 @@ may qualify. The simulation chooses among them using predicted traffic.
   Use `make -s bench > results.csv` for CSV output. To limit the sweep, set
   `OMP_THREAD_LIMIT=4`, for example.
 
-The benchmark replays identical requests for each worker count, with one
+The benchmark replays identical requests for Dijkstra and CCH at each worker count, with one
 warm-up and five timed rounds. It alternates between doubled and normal
-costs on the selected roads. Times are independent medians in milliseconds.
+costs on the selected roads. The setup column measures router creation
+and optional CCH preprocessing once per configuration. Other times are
+independent medians in milliseconds.
 Speedup uses the median combined update and batch time relative to the
-serial run with the same workload. Throughput counts requests per second
+serial run with the same backend and workload. Throughput counts requests per second
 during the batch. The last column counts requests with at least two paths
-as a percentage of all timed requests. Setup and result destruction are excluded.
+as a percentage of all timed requests. Total time excludes setup and result destruction.
 
 ## Optional CCH routing
 
@@ -65,3 +67,24 @@ remaining junction with a linear scan at each elimination, so ordering
 alone takes quadratic time. A nonempty update refreshes all shortcut
 weights serially before the next parallel batch. The graph topology stays
 fixed. The router expands shortcuts back to the original road IDs.
+
+### Sample grid results
+
+This [benchmark run](docs/grid-benchmark.csv) used an eight-core Apple M2,
+GCC 15.2.0, `-O3 -fopenmp`, 576 junctions and 2,162 directed roads. Each
+round changed 21 road costs (about 1%). These are median milliseconds for
+the update and all requests together, excluding one-time setup.
+
+| Requests | Paths requested | Workers | Dijkstra | CCH |
+|---:|---:|---:|---:|---:|
+| 100 | 1 | 8 | 0.339 | 0.633 |
+| 1,000 | 1 | 1 | 13.396 | 2.358 |
+| 1,000 | 1 | 8 | 3.048 | 1.029 |
+| 1,000 | 3 | 1 | 56.892 | 50.783 |
+| 1,000 | 3 | 8 | 12.293 | 10.768 |
+
+On this grid, refreshing CCH costs took about 0.54 ms for eight workers.
+That outweighed the query savings at 100 fastest-path requests. At 1,000
+requests CCH finished sooner. Asking for alternatives reduced the advantage
+because both backends use the same searches to find them. The crossover
+will depend on the map and hardware.

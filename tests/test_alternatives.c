@@ -3,11 +3,13 @@
 #include <assert.h>
 #include <stdio.h>
 
-static void test_diamond(void)
+static void test_diamond(int use_cch)
 {
     RoadGraph *g = graph_load("data/diamond.nodes", "data/diamond.roads");
     Router *r = router_create(g, 1);
     Request q = {0, 3};
+    if (use_cch)
+        assert(!router_enable_cch(r));
     Result before, after;
     assert(!router_batch(r, &q, 1, 3, &before));
     assert(before.count == 2 && before.paths[1].cost_ms == 12000);
@@ -58,7 +60,8 @@ static void test_choices(const char *roads, size_t expected)
 
 int main(void)
 {
-    test_diamond();
+    test_diamond(0);
+    test_diamond(1);
     // Two distinct alternatives, one exactly at the 25% detour limit.
     test_choices("0 3 100 36 1\n0 1 50 36 1\n1 3 60 36 1\n"
                  "0 2 60 36 1\n2 3 65 36 1\n", 3);
