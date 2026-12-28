@@ -62,6 +62,8 @@ int router_enable_cch(Router *r)
     }
     cch_customize(cch, r->graph, r->times, r->worker_count);
     r->cch = cch;
+    for (int i = 0; i < r->worker_count; i++)
+        r->workers[i].cch = cch;
     return 0;
 }
 

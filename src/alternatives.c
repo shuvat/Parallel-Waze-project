@@ -64,7 +64,7 @@ static bool too_similar(const Path *p, const Result *result, const TimeMs *times
 }
 
 // Check the largest whole-road segment within 10% of the best cost on each side.
-static bool local_shortest(Search *local, const RoadGraph *g, const TimeMs *times,
+static bool local_shortest(Worker *w, const RoadGraph *g, const TimeMs *times,
                            const Path *path, size_t split, TimeMs budget)
 {
     size_t i = split, j = split;
@@ -77,8 +77,10 @@ static bool local_shortest(Search *local, const RoadGraph *g, const TimeMs *time
         return true;
 
     Request segment = {g->roads[path->edges[i]].from, g->roads[path->edges[j - 1]].to};
-    dijkstra(local, g, times, segment, false, left + right);
-    return local->dist[segment.to] == left + right;
+    if (w->cch)
+        return cch_distance(w->cch, w->labels, segment, NULL) == left + right;
+    dijkstra(&w->local, g, times, segment, false, left + right);
+    return w->local.dist[segment.to] == left + right;
 }
 
 RouteStatus alternatives(Worker *w, const RoadGraph *g, const TimeMs *times,
@@ -86,7 +88,7 @@ RouteStatus alternatives(Worker *w, const RoadGraph *g, const TimeMs *times,
 {
     // Allocate the extra trees only for workers that need alternatives.
     if (!w->backward.dist) {
-        if (search_init(&w->backward, g) || search_init(&w->local, g)) {
+        if (search_init(&w->backward, g) || (!w->cch && search_init(&w->local, g))) {
             search_destroy(&w->backward);
             search_destroy(&w->local);
             w->backward = (Search){0};
@@ -116,7 +118,7 @@ RouteStatus alternatives(Worker *w, const RoadGraph *g, const TimeMs *times,
         if (!join_paths(w, g, q, heap_pop(vias), &path, &split))
             return NO_MEMORY;
         if (has_loop(g, &path, split) || too_similar(&path, result, times) ||
-            !local_shortest(&w->local, g, times, &path, split, best / 10)) {
+            !local_shortest(w, g, times, &path, split, best / 10)) {
             free(path.edges);
             continue;
         }

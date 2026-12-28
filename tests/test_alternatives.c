@@ -1,4 +1,4 @@
-#include "routing.h"
+#include "cch.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -58,8 +58,45 @@ static void test_choices(const char *roads, size_t expected)
     graph_destroy(g);
 }
 
+static void test_local_segment(void)
+{
+    FILE *nodes = fopen("build/local.nodes", "w");
+    FILE *roads = fopen("build/local.roads", "w");
+    assert(nodes && roads);
+    fputs("0 0\n0 1\n0 2\n0 3\n0 4\n", nodes);
+    // Via 1 is considered first. Both 5 m roads fit in the local window.
+    fputs("0 3 100 36 1\n0 2 45 36 1\n2 1 5 36 1\n"
+          "1 4 5 36 1\n4 3 50 36 1\n", roads);
+    fclose(nodes);
+    fclose(roads);
+    RoadGraph *g = graph_load("build/local.nodes", "build/local.roads");
+    assert(g);
+    Cch *hierarchy = cch_build(g);
+    assert(hierarchy);
+    TimeMs times[] = {10000, 4500, 500, 500, 5000};
+    Label labels[10];
+    cch_customize(hierarchy, g, times, 1);
+    assert(cch_distance(hierarchy, labels, (Request){2, 4}, NULL) == 1000);
+    assert(cch_distance(hierarchy, labels, (Request){4, 2}, NULL) == UINT64_MAX);
+    cch_destroy(hierarchy);
+    Router *r = router_create(g, 1);
+    assert(r);
+    Request q = {0, 3};
+    for (int i = 0; i < 2; i++) {
+        if (i)
+            assert(!router_enable_cch(r));
+        Result out;
+        assert(!router_batch(r, &q, 1, 3, &out));
+        assert(out.count == 2 && out.paths[1].cost_ms == 10500);
+        result_destroy(&out);
+    }
+    router_destroy(r);
+    graph_destroy(g);
+}
+
 int main(void)
 {
+    test_local_segment();
     test_diamond(0);
     test_diamond(1);
     // Two distinct alternatives, one exactly at the 25% detour limit.

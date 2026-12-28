@@ -50,6 +50,7 @@ int cch_prepare(Cch *cch, const RoadGraph *g);
 void cch_customize(Cch *cch, const RoadGraph *g, const TimeMs *times, int workers);
 size_t cch_update(Cch *cch, const RoadGraph *g, const TimeMs *times,
                   const Update *changes, size_t n, int workers);
+TimeMs cch_distance(const Cch *cch, Label *labels, Request q, NodeId *meeting);
 RouteStatus cch_query(const Cch *cch, Label *labels, Request q, Path *path);
 
 #endif

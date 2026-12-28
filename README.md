@@ -59,8 +59,8 @@ as a percentage of all timed requests. Total time excludes setup and result dest
 
 Dijkstra is the default. Call `router_enable_cch(router)` between batches to
 build a Customizable Contraction Hierarchy. Check for a zero return value.
-The same batch API now uses CCH for the fastest path. Alternatives still
-use bounded Dijkstra searches. Equal-cost paths may use different roads.
+The same batch API uses CCH for the fastest path and for local detour
+checks. Two bounded Dijkstra searches identify candidate junctions. Equal-cost paths may use different roads.
 
 This first version targets small graphs. It chooses the lowest-degree
 remaining junction with a linear scan at each elimination, so ordering

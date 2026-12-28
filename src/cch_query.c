@@ -44,10 +44,8 @@ static void prefix(const Label *labels, NodeId start, NodeId v, EdgeId *edges, s
     unpack(labels[v].segment, edges, count);
 }
 
-RouteStatus cch_query(const Cch *cch, Label *labels, Request q, Path *path)
+TimeMs cch_distance(const Cch *cch, Label *labels, Request q, NodeId *meeting)
 {
-    if (q.from == q.to)
-        return ROUTE_OK;
     Label *forward = labels, *backward = labels + cch->count;
     upward(cch, forward, q.from, false);
     upward(cch, backward, q.to, true);
@@ -69,9 +67,21 @@ RouteStatus cch_query(const Cch *cch, Label *labels, Request q, Path *path)
             a = b = nodes[a].parent;
         }
     }
+    if (meeting)
+        *meeting = meet;
+    return best;
+}
+
+RouteStatus cch_query(const Cch *cch, Label *labels, Request q, Path *path)
+{
+    if (q.from == q.to)
+        return ROUTE_OK;
+    NodeId meet;
+    TimeMs best = cch_distance(cch, labels, q, &meet);
     if (meet == UINT32_MAX)
         return UNREACHABLE;
 
+    Label *forward = labels, *backward = labels + cch->count;
     EdgeId *edges = NULL;
     size_t count = 0;
     for (int pass = 0; pass < 2; pass++) {
