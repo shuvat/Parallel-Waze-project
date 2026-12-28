@@ -199,6 +199,17 @@ this a poor workload for this implementation of Δ-stepping.
 
 ## Simulation handoff
 
+Run `make library` to produce `build/librouting.a` and include `routing.h`
+and `trips.h` in the simulation. The example below uses the public headers
+and library alone. Replace `examples/trips.c` with the simulation sources
+when available. Use `gcc` on Linux.
+
+```sh
+make library
+gcc-15 -std=c17 -fopenmp -Iinclude examples/trips.c build/librouting.a -lm -o build/replay
+./build/replay
+```
+
 Run `make trips` for the [standalone replay](examples/trips.c). The
 [trip helpers](include/trips.h) keep vehicle positions and reservations in
 the simulation. Call them in this order each round.
