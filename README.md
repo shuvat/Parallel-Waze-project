@@ -64,7 +64,7 @@ use bounded Dijkstra searches. Equal-cost paths may use different roads.
 
 This first version targets small graphs. It chooses the lowest-degree
 remaining junction with a linear scan at each elimination, so ordering
-alone takes quadratic time. A nonempty update refreshes shortcut
+alone takes quadratic time. Full updates refresh shortcut
 weights in parallel by dependency level before the next batch. The lower-ranked
 endpoint owns both directions of each shortcut. A barrier separates levels.
 The graph topology stays
@@ -72,8 +72,8 @@ fixed. The router expands shortcuts back to the original road IDs.
 
 ### Sample grid results
 
-This [benchmark run](docs/grid-benchmark.csv) used an eight-core Apple M2,
-GCC 15.2.0, `-O3 -fopenmp`, 576 junctions and 2,162 directed roads. Each
+This historical [benchmark run](docs/grid-benchmark.csv) used an eight-core Apple M2,
+GCC 15.2.0, `-O3 -fopenmp`, serial CCH refreshes, 576 junctions and 2,162 directed roads. Each
 round changed 21 road costs (about 1%). These are median milliseconds for
 the update and all requests together, excluding one-time setup.
 
@@ -121,3 +121,12 @@ simulation model without turn restrictions or conditional traffic rules.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 available under the Open Database License.
+
+### Updating shortcuts
+
+A changed road marks its lower-ranked endpoint and that node's ancestors.
+The router scans the level order and recalculates only marked nodes, using
+all direct roads and lower triangles again. This handles cost increases,
+closures and cheaper alternatives. If at least half of the nodes are marked,
+the router switches to a full parallel refresh. The halfway threshold is a
+starting heuristic. The input cost buffer is still copied on every update.

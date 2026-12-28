@@ -111,3 +111,38 @@ void cch_customize(Cch *cch, const RoadGraph *g, const TimeMs *times, int worker
         }
     }
 }
+
+size_t cch_update(Cch *cch, const RoadGraph *g, const TimeMs *times,
+                  const Update *changes, size_t n, int workers)
+{
+    // A shortcut can only feed higher neighbors, all of which are ancestors.
+    // Mark the entire chain, even when the changed road was not a previous winner.
+    size_t marked = 0;
+    for (size_t i = 0; i < n; i++) {
+        Road road = g->roads[changes[i].edge];
+        if (road.from == road.to)
+            continue;
+        NodeId v = road.from;
+        if (cch->nodes[road.to].rank < cch->nodes[v].rank)
+            v = road.to;
+        while (v != UINT32_MAX && !cch->nodes[v].dirty) {
+            cch->nodes[v].dirty = 1;
+            marked++;
+            v = cch->nodes[v].parent;
+        }
+    }
+
+    // For small sets, avoid starting a parallel team and waiting at every level.
+    int full = marked * 2 >= cch->count;
+    for (size_t i = 0; i < cch->count; i++) {
+        NodeId v = cch->order[i];
+        if (!cch->nodes[v].dirty)
+            continue;
+        if (!full)
+            customize_node(cch, g, times, v);
+        cch->nodes[v].dirty = 0;
+    }
+    if (full)
+        cch_customize(cch, g, times, workers);
+    return full ? cch->count : marked;
+}

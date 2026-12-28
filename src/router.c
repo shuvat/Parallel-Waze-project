@@ -101,7 +101,7 @@ int router_update(Router *r, const Update *changes, size_t n)
         r->next[changes[i].edge] = changes[i].time_ms;
 
     if (r->cch)
-        cch_customize(r->cch, r->graph, r->next, r->worker_count);
+        cch_update(r->cch, r->graph, r->next, changes, n, r->worker_count);
     TimeMs *old = r->times;
     r->times = r->next;
     r->next = old;
