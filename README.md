@@ -88,3 +88,34 @@ That outweighed the query savings at 100 fastest-path requests. At 1,000
 requests CCH finished sooner. Asking for alternatives reduced the advantage
 because both backends use the same searches to find them. The crossover
 will depend on the map and hardware.
+
+## Import a real map
+
+The offline converter uses Python and osmium. The C router has no Python
+dependency. From the repository root, download an extract such as
+[Monaco from Geofabrik](https://download.geofabrik.de/europe/monaco.html)
+and run the following, adjusting the source path if needed.
+
+```sh
+mkdir -p build
+python3.14 -m venv build/osm-env
+build/osm-env/bin/python -m pip install osmium==4.4.0
+build/osm-env/bin/python tests/test_import.py
+build/osm-env/bin/python tools/import_osm.py build/monaco.osm.pbf build/monaco
+```
+
+The converter writes `build/monaco.nodes` and `build/monaco.roads`.
+Keep source extracts outside `build` if you want to keep them across
+`make clean`. Use another compatible Python version if needed.
+
+Each consecutive pair of road points becomes a segment. The converter
+retains parallel roads and handles one-way streets, reverse one-ways,
+roundabouts and car access tags set to `no` or `private`. It skips missing
+coordinates and excludes footpaths and private roads. Numeric speed limits
+use km/h unless marked mph. Missing speeds use the road-class defaults in
+[the converter](tools/import_osm.py). Capacity assumes one vehicle per
+7.5 metres per direction, rounded down with a minimum of one. This is a
+simulation model without turn restrictions or conditional traffic rules.
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+available under the Open Database License.
