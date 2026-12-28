@@ -1,5 +1,9 @@
 # Parallel Waze
 
+Start with the [routing walkthrough](docs/routing-walkthrough.md) for a
+worked trip and the synchronization decisions. For integration, see the
+[simulation handoff](#simulation-handoff).
+
 The routing library uses C17. Run `make test` from the repository root.
 You need Make and GCC with OpenMP. The Makefile defaults to `gcc-15` on macOS and `gcc` on Linux.
 Override with `make CC=your-compiler test`.
