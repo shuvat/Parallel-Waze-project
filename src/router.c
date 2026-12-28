@@ -149,7 +149,7 @@ int router_batch(Router *r, const Request *requests, size_t n,
     }
 
     // Each thread owns its search data. Only the graph and costs are shared.
-    #pragma omp parallel for num_threads(r->worker_count) schedule(static)
+    #pragma omp parallel for num_threads(r->worker_count) schedule(runtime)
     for (size_t i = 0; i < n; i++) {
         Worker *worker = &r->workers[omp_get_thread_num()];
         out[i] = route_one(r, worker, requests[i], max_paths);

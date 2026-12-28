@@ -149,3 +149,50 @@ builds every table. After that, only cells containing changed internal roads
 need work. Crossing roads use current costs directly. OpenMP assigns each
 dirty cell to one worker. A distance query uses normal roads in its start
 and destination cells, and boundary shortcuts in intermediate cells.
+
+## Real-map experiments
+
+After import, run `make -s bench-map MAP=build/monaco > build/results.csv`.
+The runner starts one process per configuration and checks each workload's
+distance checksum against Dijkstra. It reports process peak resident memory
+in MiB (macOS or Linux), including graph storage and runtime overhead. It
+uses one warm-up and nine measured rounds. Each timing column has its own
+median. Setup includes preprocessing and excludes file loading. The speedup
+baseline is one worker for the same algorithm, schedule and update percentage.
+
+- The batch has 256 deterministic origin/destination pairs. Unreachable
+  requests remain in the timing. Travel times alternate between normal and
+  doubled on the selected roads. `OMP_SCHEDULE` controls the live batch loop.
+  The sweep compares static and dynamic scheduling.
+- CCH and Dijkstra return full paths. CRP returns distances only, using an
+  8 by 8 grid. Its workers parallelize cell updates, and queries run serially.
+  Compare update times separately. CRP reads the prepared cost array directly,
+  while live routers also validate changes and copy the cost buffer.
+- `sssp` is single-source Dijkstra. Compare it only with `delta`, which uses
+  a 10,000 ms bucket width. Each query covers every destination from one
+  source. Δ-stepping includes scratch allocation per call. Dijkstra reuses
+  its search arrays. The `fixed` schedule label means no batch scheduling
+  sweep applies.
+
+### Monaco results
+
+The [recorded run](docs/monaco-benchmark.csv) used GCC 15.2.0 with
+`-O3 -fopenmp` on an eight-core Apple M2. The Geofabrik extract had SHA-256
+`e43e2a4d0cddb9bf21794cb8f27e12bcc0941a3fa4d57d507b3dfd555cf10f80`.
+It produced 6,899 nodes and 10,440 roads. Later extracts can differ.
+Of 256 requests, 223 were reachable. With 104 roads updated per round,
+the following measurements include updates and queries, excluding setup.
+
+| Algorithm | Schedule | 1 worker (ms) | 8 workers (ms) | 8-worker peak (MiB) |
+|---|---|---:|---:|---:|
+| Dijkstra | Dynamic | 35.230 | 5.720 | 4.09 |
+| CCH | Static | 0.747 | 0.300 | 8.14 |
+| CRP distances | Fixed | 11.411 | 11.098 | 3.59 |
+
+CCH took 41.036 ms to set up with eight workers and static scheduling.
+Its 0.107 ms update time was slightly higher than the one-worker 0.085 ms.
+CRP update time fell from 0.640 to 0.341 ms, while its serial queries
+dominated total time. For the separate single-source workload, Dijkstra
+took 0.235 ms and Δ-stepping took 2.581 ms with one worker and 29.613 ms
+with eight. Small frontiers and repeated thread synchronization may make
+this a poor workload for this implementation of Δ-stepping.
