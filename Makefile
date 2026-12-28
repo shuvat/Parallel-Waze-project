@@ -22,7 +22,7 @@ demo: build/demo
 bench: build/bench
 	./build/bench
 
-build/test_compare: bench/delta.c bench/compare.h
+build/test_compare: bench/crp.c bench/delta.c bench/compare.h
 build/demo: examples/demo.c
 build/bench: bench/routing.c
 $(TESTS): build/%: tests/%.c

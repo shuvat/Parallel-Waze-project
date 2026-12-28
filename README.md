@@ -139,3 +139,13 @@ light-edge relaxations within the current interval, then handles heavy edges
 once. OpenMP threads share distances using atomic minimum updates. This
 simple version scans vertex labels to find the next interval. It is a
 distance-only experiment, separate from the live route selection API.
+
+### Cell-based comparison
+
+The [Customizable Route Planning](https://www.microsoft.com/en-us/research/wp-content/uploads/2011/05/crp-sea.pdf)
+comparison in `bench/crp.c` uses one level of geographic grid cells. Each
+cell stores directed travel times between boundary nodes. The first refresh
+builds every table. After that, only cells containing changed internal roads
+need work. Crossing roads use current costs directly. OpenMP assigns each
+dirty cell to one worker. A distance query uses normal roads in its start
+and destination cells, and boundary shortcuts in intermediate cells.
