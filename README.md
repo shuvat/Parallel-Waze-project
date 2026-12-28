@@ -130,3 +130,12 @@ all direct roads and lower triangles again. This handles cost increases,
 closures and cheaper alternatives. If at least half of the nodes are marked,
 the router switches to a full parallel refresh. The halfway threshold is a
 starting heuristic. The input cost buffer is still copied on every update.
+
+### Single-source comparison
+
+[Δ-stepping](https://ae.iti.kit.edu/documents/people/sanders/papers/wmain.pdf)
+in `bench/delta.c` groups distances into intervals of width Δ. It repeats
+light-edge relaxations within the current interval, then handles heavy edges
+once. OpenMP threads share distances using atomic minimum updates. This
+simple version scans vertex labels to find the next interval. It is a
+distance-only experiment, separate from the live route selection API.

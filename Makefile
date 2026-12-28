@@ -4,13 +4,13 @@ else
 CC = gcc
 endif
 CFLAGS = -std=c17 -O3 -Wall -Wextra -Wpedantic
-CPPFLAGS = -Iinclude -Isrc
+CPPFLAGS = -Iinclude -Isrc -Ibench
 OPENMP = -fopenmp
 LDLIBS = -lm
 SRC = src/graph.c src/heap.c src/dijkstra.c src/router.c src/alternatives.c
 SRC += src/cch_build.c src/cch_metric.c src/cch_query.c
 HEADERS = include/routing.h src/graph.h src/search.h src/cch.h
-TESTS = build/test_graph build/test_routes build/test_alternatives build/test_parallel build/test_cch
+TESTS = build/test_graph build/test_routes build/test_alternatives build/test_parallel build/test_cch build/test_compare
 
 .PHONY: test demo bench clean
 test: $(TESTS)
@@ -22,6 +22,7 @@ demo: build/demo
 bench: build/bench
 	./build/bench
 
+build/test_compare: bench/delta.c bench/compare.h
 build/demo: examples/demo.c
 build/bench: bench/routing.c
 $(TESTS): build/%: tests/%.c
