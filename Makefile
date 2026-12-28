@@ -6,12 +6,13 @@ endif
 CFLAGS = -std=c17 -O3 -Wall -Wextra -Wpedantic
 CPPFLAGS = -Iinclude -Isrc
 LDLIBS = -lm
-SRC = src/graph.c
-HEADERS = include/routing.h src/graph.h
+SRC = src/graph.c src/heap.c src/dijkstra.c src/router.c
+HEADERS = include/routing.h src/graph.h src/search.h
 
 .PHONY: test clean
-test: build/test_graph
+test: build/test_graph build/test_routes
 	./build/test_graph
+	./build/test_routes
 
 build/%: tests/%.c $(SRC) $(HEADERS) Makefile
 	mkdir -p build

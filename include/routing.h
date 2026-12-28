@@ -30,4 +30,31 @@ const Junction *graph_node(const RoadGraph *g, NodeId id);
 const Road *graph_edge(const RoadGraph *g, EdgeId id);
 void graph_destroy(RoadGraph *g);
 
+typedef struct Router Router;
+typedef struct { NodeId from, to; } Request;
+typedef struct { EdgeId edge; TimeMs time_ms; } Update;
+typedef struct { EdgeId *edges; size_t count; TimeMs cost_ms; } Path;
+typedef enum { ROUTE_OK, UNREACHABLE, BAD_NODE, NO_MEMORY } RouteStatus;
+typedef struct {
+    RouteStatus status;
+    uint64_t version;
+    size_t count;
+    Path paths[3];
+} Result;
+
+// The graph must outlive its router. Call update and batch synchronously.
+Router *router_create(const RoadGraph *graph, int workers);
+void router_destroy(Router *r);
+
+// A nonempty, valid update advances the version once. UINT64_MAX closes a road.
+// Returns -1 for invalid changes, leaving the previous version intact.
+int router_update(Router *r, const Update *changes, size_t n);
+
+// Supply n unused result slots. Pass max_paths = 1 for the fastest route.
+// Returns -1 on invalid arguments. Otherwise check each result's status.
+// Release each result before reusing its slot. Paths survive later updates.
+int router_batch(Router *r, const Request *requests, size_t n,
+                 size_t max_paths, Result *out);
+void result_destroy(Result *result);
+
 #endif

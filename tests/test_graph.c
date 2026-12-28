@@ -30,6 +30,12 @@ int main(void)
     assert(!memcmp(g->incoming.ids, ids, sizeof(ids)));
     graph_destroy(g);
 
+    g = graph_load("data/diamond.nodes", "data/parallel.roads");
+    EdgeId out_ids[] = {1, 2, 3, 0, 4, 5}, in_ids[] = {1, 2, 5, 3, 0, 4};
+    assert(g && !memcmp(g->outgoing.ids, out_ids, sizeof(out_ids)));
+    assert(!memcmp(g->incoming.ids, in_ids, sizeof(in_ids)));
+    graph_destroy(g);
+
     g = load_roads("0 1 1 7 1\n0 1 2 7 2");
     assert(g && graph_edge(g, 0)->free_flow_ms == 515);
     assert(g->outgoing.ids[1] == 1 && g->incoming.ids[1] == 1);
