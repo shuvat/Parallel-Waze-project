@@ -5,19 +5,29 @@ CC = gcc
 endif
 CFLAGS = -std=c17 -O3 -Wall -Wextra -Wpedantic
 CPPFLAGS = -Iinclude -Isrc
+OPENMP = -fopenmp
 LDLIBS = -lm
 SRC = src/graph.c src/heap.c src/dijkstra.c src/router.c src/alternatives.c
 HEADERS = include/routing.h src/graph.h src/search.h
+TESTS = build/test_graph build/test_routes build/test_alternatives build/test_parallel
 
-.PHONY: test clean
-test: build/test_graph build/test_routes build/test_alternatives
-	./build/test_graph
-	./build/test_routes
-	./build/test_alternatives
+.PHONY: test demo bench clean
+test: $(TESTS)
+	@for t in $(TESTS); do ./$$t || exit 1; done
 
-build/%: tests/%.c $(SRC) $(HEADERS) Makefile
+demo: build/demo
+	./build/demo
+
+bench: build/bench
+	./build/bench
+
+build/demo: examples/demo.c
+build/bench: bench/routing.c
+$(TESTS): build/%: tests/%.c
+
+$(TESTS) build/demo build/bench: $(SRC) $(HEADERS) Makefile
 	mkdir -p build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(SRC) -o $@ $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(OPENMP) $(filter %.c,$^) -o $@ $(LDLIBS)
 
 clean:
 	rm -rf build

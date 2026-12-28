@@ -1,5 +1,6 @@
 #include "search.h"
 
+#include <omp.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -7,12 +8,13 @@ struct Router {
     const RoadGraph *graph;
     TimeMs *times, *next;
     uint64_t version;
-    Worker worker;
+    int worker_count;
+    Worker *workers;
 };
 
 Router *router_create(const RoadGraph *graph, int workers)
 {
-    if (!graph || workers != 1)
+    if (!graph || workers < 1)
         return NULL;
     Router *r = calloc(1, sizeof(Router));
     if (!r)
@@ -20,10 +22,17 @@ Router *router_create(const RoadGraph *graph, int workers)
     r->graph = graph;
     r->times = malloc(graph->edge_count * sizeof(TimeMs));
     r->next = malloc(graph->edge_count * sizeof(TimeMs));
-    if ((graph->edge_count && (!r->times || !r->next)) ||
-        search_init(&r->worker.forward, graph) != 0) {
+    r->workers = calloc(workers, sizeof(Worker));
+    if ((graph->edge_count && (!r->times || !r->next)) || !r->workers) {
         router_destroy(r);
         return NULL;
+    }
+    r->worker_count = workers;
+    for (int i = 0; i < workers; i++) {
+        if (search_init(&r->workers[i].forward, graph)) {
+            router_destroy(r);
+            return NULL;
+        }
     }
     for (size_t i = 0; i < graph->edge_count; i++)
         r->times[i] = graph->roads[i].free_flow_ms;
@@ -34,9 +43,12 @@ void router_destroy(Router *r)
 {
     if (!r)
         return;
-    search_destroy(&r->worker.forward);
-    search_destroy(&r->worker.backward);
-    search_destroy(&r->worker.local);
+    for (int i = 0; i < r->worker_count; i++) {
+        search_destroy(&r->workers[i].forward);
+        search_destroy(&r->workers[i].backward);
+        search_destroy(&r->workers[i].local);
+    }
+    free(r->workers);
     free(r->times);
     free(r->next);
     free(r);
@@ -67,31 +79,46 @@ int router_update(Router *r, const Update *changes, size_t n)
     return 0;
 }
 
+static Result route_one(const Router *r, Worker *worker, Request q, size_t max_paths)
+{
+    const RoadGraph *g = r->graph;
+    Result result = {.version = r->version};
+    if (q.from >= g->node_count || q.to >= g->node_count) {
+        result.status = BAD_NODE;
+        return result;
+    }
+    dijkstra(&worker->forward, g, r->times, q, false, UINT64_MAX);
+    result.status = build_path(&worker->forward, g, q, &result.paths[0]);
+    if (result.status != ROUTE_OK)
+        return result;
+
+    result.count = 1;
+    if (max_paths > 1 && q.from != q.to) {
+        result.status = alternatives(worker, g, r->times, q, max_paths, &result);
+        if (result.status == NO_MEMORY) {
+            result_destroy(&result);
+            return (Result){.version = r->version, .status = NO_MEMORY};
+        }
+    }
+    return result;
+}
+
 int router_batch(Router *r, const Request *requests, size_t n,
                  size_t max_paths, Result *out)
 {
     if (!r || max_paths < 1 || max_paths > 3 || (n && (!requests || !out)))
         return -1;
-    const RoadGraph *g = r->graph;
+    if (r->worker_count == 1 || n < 2) {
+        for (size_t i = 0; i < n; i++)
+            out[i] = route_one(r, &r->workers[0], requests[i], max_paths);
+        return 0;
+    }
+
+    // Each thread owns its search data. Only the graph and costs are shared.
+    #pragma omp parallel for num_threads(r->worker_count) schedule(static)
     for (size_t i = 0; i < n; i++) {
-        Request q = requests[i];
-        out[i] = (Result){.version = r->version};
-        if (q.from >= g->node_count || q.to >= g->node_count) {
-            out[i].status = BAD_NODE;
-            continue;
-        }
-        dijkstra(&r->worker.forward, g, r->times, q, false, UINT64_MAX);
-        out[i].status = build_path(&r->worker.forward, g, q, &out[i].paths[0]);
-        if (out[i].status != ROUTE_OK)
-            continue;
-        out[i].count = 1;
-        if (max_paths > 1 && q.from != q.to) {
-            out[i].status = alternatives(&r->worker, g, r->times, q, max_paths, &out[i]);
-            if (out[i].status == NO_MEMORY) {
-                result_destroy(&out[i]);
-                out[i] = (Result){.version = r->version, .status = NO_MEMORY};
-            }
-        }
+        Worker *worker = &r->workers[omp_get_thread_num()];
+        out[i] = route_one(r, worker, requests[i], max_paths);
     }
     return 0;
 }

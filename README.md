@@ -1,7 +1,7 @@
 # Parallel Waze
 
 The routing library uses C17. Run `make test` from the repository root with
-GCC and Make. The Makefile defaults to `gcc-15` on macOS and `gcc` on Linux.
+GCC with OpenMP and Make. The Makefile defaults to `gcc-15` on macOS and `gcc` on Linux.
 Override with `make CC=your-compiler test`.
 
 ## Road graph
@@ -20,7 +20,10 @@ whole milliseconds. Empty road files are valid. At least one node is required.
 
 ## Routing
 
-Create a router with `router_create(graph, 1)`. Call `router_batch` with
+Create a router with `router_create(graph, workers)`. One worker uses the
+serial loop. With more workers, OpenMP splits a batch across threads. Each
+thread has its own search arrays and writes only its assigned results.
+Call the router from one thread and wait for each batch to finish. Call `router_batch` with
 `max_paths = 1` to get the fastest path for each request. Check each status,
 then call `result_destroy` for each returned result. See
 [the routing test](tests/test_routes.c) for the full call sequence.
@@ -34,3 +37,18 @@ junctions. The router checks up to 32 candidates within 25% of the fastest
 time. It rejects loops, routes sharing over 80% of an accepted route's time,
 and avoidable local detours around the intermediate junction. Fewer paths
 may qualify. The simulation chooses among them using predicted traffic.
+
+## Demo and measurements
+
+- `make demo` shows two requests before, during and after a slowdown.
+- `make bench` generates a deterministic 24 by 24 grid with a single bridge.
+  Use `make -s bench > results.csv` for CSV output. To limit the sweep, set
+  `OMP_THREAD_LIMIT=4`, for example.
+
+The benchmark replays identical requests for each worker count, with one
+warm-up and five timed rounds. It alternates between doubled and normal
+costs on the selected roads. Times are independent medians in milliseconds.
+Speedup uses the median combined update and batch time relative to the
+serial run with the same workload. Throughput counts requests per second
+during the batch. The last column counts requests with at least two paths
+as a percentage of all timed requests. Setup and result destruction are excluded.
