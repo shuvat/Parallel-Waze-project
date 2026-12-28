@@ -7,7 +7,7 @@ struct Router {
     const RoadGraph *graph;
     TimeMs *times, *next;
     uint64_t version;
-    Search search;
+    Worker worker;
 };
 
 Router *router_create(const RoadGraph *graph, int workers)
@@ -21,7 +21,7 @@ Router *router_create(const RoadGraph *graph, int workers)
     r->times = malloc(graph->edge_count * sizeof(TimeMs));
     r->next = malloc(graph->edge_count * sizeof(TimeMs));
     if ((graph->edge_count && (!r->times || !r->next)) ||
-        search_init(&r->search, graph) != 0) {
+        search_init(&r->worker.forward, graph) != 0) {
         router_destroy(r);
         return NULL;
     }
@@ -34,7 +34,9 @@ void router_destroy(Router *r)
 {
     if (!r)
         return;
-    search_destroy(&r->search);
+    search_destroy(&r->worker.forward);
+    search_destroy(&r->worker.backward);
+    search_destroy(&r->worker.local);
     free(r->times);
     free(r->next);
     free(r);
@@ -68,7 +70,7 @@ int router_update(Router *r, const Update *changes, size_t n)
 int router_batch(Router *r, const Request *requests, size_t n,
                  size_t max_paths, Result *out)
 {
-    if (!r || max_paths != 1 || (n && (!requests || !out)))
+    if (!r || max_paths < 1 || max_paths > 3 || (n && (!requests || !out)))
         return -1;
     const RoadGraph *g = r->graph;
     for (size_t i = 0; i < n; i++) {
@@ -78,10 +80,18 @@ int router_batch(Router *r, const Request *requests, size_t n,
             out[i].status = BAD_NODE;
             continue;
         }
-        dijkstra(&r->search, g, r->times, q);
-        out[i].status = build_path(&r->search, g, q, &out[i].paths[0]);
-        if (out[i].status == ROUTE_OK)
-            out[i].count = 1;
+        dijkstra(&r->worker.forward, g, r->times, q, false, UINT64_MAX);
+        out[i].status = build_path(&r->worker.forward, g, q, &out[i].paths[0]);
+        if (out[i].status != ROUTE_OK)
+            continue;
+        out[i].count = 1;
+        if (max_paths > 1 && q.from != q.to) {
+            out[i].status = alternatives(&r->worker, g, r->times, q, max_paths, &out[i]);
+            if (out[i].status == NO_MEMORY) {
+                result_destroy(&out[i]);
+                out[i] = (Result){.version = r->version, .status = NO_MEMORY};
+            }
+        }
     }
     return 0;
 }

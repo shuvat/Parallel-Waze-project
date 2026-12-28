@@ -2,6 +2,7 @@
 #define SEARCH_H
 
 #include "graph.h"
+#include <stdbool.h>
 
 typedef struct {
     NodeId node;
@@ -26,7 +27,15 @@ typedef struct {
 
 int search_init(Search *s, const RoadGraph *g);
 void search_destroy(Search *s);
-void dijkstra(Search *s, const RoadGraph *g, const TimeMs *times, Request request);
+void dijkstra(Search *s, const RoadGraph *g, const TimeMs *times,
+              Request request, bool reverse, TimeMs limit);
 RouteStatus build_path(const Search *s, const RoadGraph *g, Request request, Path *path);
+
+typedef struct {
+    Search forward, backward, local;
+} Worker;
+
+RouteStatus alternatives(Worker *worker, const RoadGraph *g, const TimeMs *times,
+                         Request q, size_t max_paths, Result *result);
 
 #endif

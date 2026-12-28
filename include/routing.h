@@ -50,7 +50,7 @@ void router_destroy(Router *r);
 // Returns -1 for invalid changes, leaving the previous version intact.
 int router_update(Router *r, const Update *changes, size_t n);
 
-// Supply n unused result slots. Pass max_paths = 1 for the fastest route.
+// Supply n unused result slots. Request 1 to 3 paths, fastest first.
 // Returns -1 on invalid arguments. Otherwise check each result's status.
 // Release each result before reusing its slot. Paths survive later updates.
 int router_batch(Router *r, const Request *requests, size_t n,

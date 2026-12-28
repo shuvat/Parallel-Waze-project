@@ -24,7 +24,8 @@ void search_destroy(Search *s)
     free(s->heap.items);
 }
 
-void dijkstra(Search *s, const RoadGraph *g, const TimeMs *times, Request request)
+void dijkstra(Search *s, const RoadGraph *g, const TimeMs *times,
+              Request request, bool reverse, TimeMs limit)
 {
     // Clear only the nodes visited by the previous query.
     for (size_t i = 0; i < s->count; i++)
@@ -35,7 +36,7 @@ void dijkstra(Search *s, const RoadGraph *g, const TimeMs *times, Request reques
     s->touched[s->count++] = request.from;
     heap_push(&s->heap, (Entry){request.from, 0});
 
-    const Adjacency *adj = &g->outgoing;
+    const Adjacency *adj = reverse ? &g->incoming : &g->outgoing;
     while (s->heap.size) {
         Entry current = heap_pop(&s->heap);
         NodeId u = current.node;
@@ -46,11 +47,11 @@ void dijkstra(Search *s, const RoadGraph *g, const TimeMs *times, Request reques
 
         for (size_t i = adj->offset[u]; i < adj->offset[u + 1]; i++) {
             EdgeId edge = adj->ids[i];
-            NodeId v = g->roads[edge].to;
+            NodeId v = reverse ? g->roads[edge].from : g->roads[edge].to;
             if (times[edge] >= UINT64_MAX - current.cost)
                 continue; // Closed road or an unrepresentable path cost.
             TimeMs cost = current.cost + times[edge];
-            if (cost < s->dist[v]) {
+            if (cost <= limit && cost < s->dist[v]) {
                 if (s->dist[v] == UINT64_MAX)
                     s->touched[s->count++] = v;
                 s->dist[v] = cost;

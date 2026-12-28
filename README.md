@@ -28,3 +28,9 @@ then call `result_destroy` for each returned result. See
 Between batches, pass changed travel times in milliseconds to `router_update`.
 Use `UINT64_MAX` for a closure. To reopen a road, send a positive travel time.
 Updates apply together or fail together. Destroy the router before its graph.
+
+Request two or three paths to look for alternatives through intermediate
+junctions. The router checks up to 32 candidates within 25% of the fastest
+time. It rejects loops, routes sharing over 80% of an accepted route's time,
+and avoidable local detours around the intermediate junction. Fewer paths
+may qualify. The simulation chooses among them using predicted traffic.
