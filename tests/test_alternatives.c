@@ -94,8 +94,38 @@ static void test_local_segment(void)
     graph_destroy(g);
 }
 
+// Forty junctions on one side street all give the same second path. They must not
+// use up the candidate limit before the third path is found.
+static void test_bends(void)
+{
+    enum { BENDS = 40 };
+    Junction nodes[BENDS + 3] = {0};
+    Road roads[BENDS + 4];
+    size_t n = 0;
+    roads[n++] = (Road){0, 1, 100, 1, 10000};
+    for (NodeId i = 0; i <= BENDS; i++)
+        roads[n++] = (Road){i ? i + 1 : 0, i < BENDS ? i + 2 : 1, 2.5, 1, 250};
+    roads[n++] = (Road){0, BENDS + 2, 60, 1, 6000};
+    roads[n++] = (Road){BENDS + 2, 1, 62, 1, 6200};
+    assert(!graph_create(nodes, 1, roads, n) && !graph_create(nodes, 0, roads, 0));
+    RoadGraph *g = graph_create(nodes, BENDS + 3, roads, n);
+    assert(g);
+    for (int use_cch = 0; use_cch < 2; use_cch++) {
+        Router *r = router_create(g, 1);
+        assert(r && (!use_cch || !router_enable_cch(r)));
+        Result out;
+        assert(!router_batch(r, &(Request){0, 1}, 1, 3, &out));
+        assert(out.count == 3 && out.paths[0].cost_ms == 10000);
+        assert(out.paths[1].cost_ms == 10250 && out.paths[2].cost_ms == 12200);
+        result_destroy(&out);
+        router_destroy(r);
+    }
+    graph_destroy(g);
+}
+
 int main(void)
 {
+    test_bends();
     test_local_segment();
     test_diamond(0);
     test_diamond(1);

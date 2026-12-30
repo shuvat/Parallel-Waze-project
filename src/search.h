@@ -34,6 +34,7 @@ RouteStatus build_path(const Search *s, const RoadGraph *g, Request request, Pat
 typedef struct {
     Search forward, backward, local;
     Label *labels;
+    bool *on_fastest; // Junctions of the fastest path, while ranking alternatives.
     const Cch *cch;
 } Worker;
 

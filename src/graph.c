@@ -120,6 +120,38 @@ RoadGraph *graph_load(const char *nodes_file, const char *roads_file)
     return g;
 }
 
+RoadGraph *graph_create(const Junction *nodes, size_t node_count,
+                        const Road *roads, size_t road_count)
+{
+    if (!nodes || !node_count || node_count > UINT32_MAX || road_count > UINT32_MAX ||
+        (road_count && !roads))
+        return NULL;
+    for (size_t i = 0; i < road_count; i++)
+        if (roads[i].from >= node_count || roads[i].to >= node_count ||
+            !(roads[i].length_m > 0) || !roads[i].capacity_vehicles ||
+            !roads[i].free_flow_ms || roads[i].free_flow_ms == UINT64_MAX)
+            return NULL;
+    RoadGraph *g = calloc(1, sizeof(RoadGraph));
+    if (!g)
+        return NULL;
+    g->nodes = malloc(node_count * sizeof(Junction));
+    g->roads = malloc(road_count * sizeof(Road));
+    if (!g->nodes || (road_count && !g->roads)) {
+        graph_destroy(g);
+        return NULL;
+    }
+    memcpy(g->nodes, nodes, node_count * sizeof(Junction));
+    if (road_count)
+        memcpy(g->roads, roads, road_count * sizeof(Road));
+    g->node_count = node_count;
+    g->edge_count = road_count;
+    if (!build_index(g, &g->outgoing, false) || !build_index(g, &g->incoming, true)) {
+        graph_destroy(g);
+        return NULL;
+    }
+    return g;
+}
+
 size_t graph_node_count(const RoadGraph *g) { return g->node_count; }
 size_t graph_edge_count(const RoadGraph *g) { return g->edge_count; }
 

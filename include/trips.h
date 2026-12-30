@@ -3,6 +3,10 @@
 
 #include "routing.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // Keep the occupied edge. The replacement starts at its end junction.
 // For a new vehicle, just use (Request){origin, destination}.
 int request_after_edge(const RoadGraph *g, EdgeId occupied, NodeId destination,
@@ -18,5 +22,9 @@ TimeMs path_arrival_ms(const Path *path, TimeMs start_ms, TravelTime duration,
 // An empty, zero-cost path means the vehicle has already reached its destination.
 int result_take_path(Result *result, size_t index, Path *out);
 void path_destroy(Path *path);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
