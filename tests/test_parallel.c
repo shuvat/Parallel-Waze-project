@@ -1,6 +1,7 @@
 #include "routing.h"
 
 #include <assert.h>
+#include <omp.h>
 #include <stdio.h>
 
 enum { N = 129 };
@@ -37,10 +38,22 @@ int main(void)
         assert(!router_batch(parallel, requests, N, limit, b));
         for (int i = 0; i < N; i++) {
             compare(&a[i], &b[i]);
+            result_destroy(&b[i]);
+        }
+        // The same requests from the caller's own threads.
+        #pragma omp parallel for num_threads(4)
+        for (int i = 0; i < N; i++) {
+            int status = router_query(parallel, omp_get_thread_num(), requests[i], limit, &b[i]);
+            assert(!status);
+        }
+        for (int i = 0; i < N; i++) {
+            compare(&a[i], &b[i]);
             result_destroy(&a[i]);
             result_destroy(&b[i]);
         }
     }
+    assert(router_query(parallel, 4, requests[0], 1, &a[0]) == -1);
+    assert(router_query(parallel, 0, requests[0], 4, &a[0]) == -1);
     router_destroy(serial);
     router_destroy(parallel);
     graph_destroy(g);

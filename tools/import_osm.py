@@ -22,7 +22,45 @@ def speed_kmh(text, fallback):
     return value if 0 < value <= 200 else fallback
 
 
-def convert(source, prefix):
+def lanes_per_direction(tags, kind, one_way):
+    match = re.match(r"\d+", tags.get("lanes", ""))
+    if not match:
+        return 2 if kind in ("motorway", "trunk") else 1
+    total = min(int(match[0]), 8)
+    return max(1, total if one_way else total // 2)
+
+
+def merge_bends(count, roads):
+    """Remove points that only shape a road, so that a road runs from junction to
+    junction. Cars need segments longer than themselves. Only roads with equal speed
+    and lanes are joined. Returns (kept node ids, roads)."""
+    roads = dict(enumerate(roads))
+    into, out = [set() for _ in range(count)], [set() for _ in range(count)]
+    for i, (u, v, *_) in roads.items():
+        out[u].add(i)
+        into[v].add(i)
+    kept = []
+    for v in range(count):
+        pairs = [(i, o) for i in into[v] for o in out[v] if roads[i][0] != roads[o][1]]
+        ends = {roads[i][0] for i in into[v]} | {roads[o][1] for o in out[v]}
+        same = len({roads[i][3:] for i in into[v] | out[v]}) == 1
+        # One way through (1 in, 1 out) or one two-way street (2 in, 2 out).
+        if not (same and v not in ends and len(ends) == 2 and
+                len(pairs) == len(into[v]) == len(out[v])):
+            kept.append(v)
+            continue
+        for i, o in sorted(pairs):
+            a, b = roads[i], roads[o]
+            roads[i] = (a[0], b[1], a[2] + b[2], *a[3:])
+            out[v].discard(o)
+            into[b[1]].discard(o)
+            into[b[1]].add(i)
+            del roads[o]
+        into[v].clear()
+    return kept, [roads[i] for i in sorted(roads)]
+
+
+def convert(source, prefix, junctions_only=False):
     nodes = {}
     roads = []
     for way in osmium.FileProcessor(str(source)).with_locations():
@@ -41,6 +79,7 @@ def convert(source, prefix):
         implicit = kind == "motorway" or tags.get("junction") == "roundabout"
         one_way = tags.get("oneway", "yes" if implicit else "no")
         speed = speed_kmh(tags.get("maxspeed", ""), fallback)
+        lanes = lanes_per_direction(tags, kind, one_way != "no")
         refs = list(way.nodes)
         for a, b in zip(refs, refs[1:]):
             if not a.location.valid() or not b.location.valid():
@@ -52,26 +91,34 @@ def convert(source, prefix):
                 if node.ref not in nodes:
                     nodes[node.ref] = (len(nodes), node.lat, node.lon)
             u, v = nodes[a.ref][0], nodes[b.ref][0]
-            capacity = max(1, math.floor(length / 7.5))
             if one_way != "-1":
-                roads.append((u, v, length, speed, capacity))
+                roads.append((u, v, length, speed, lanes))
             if one_way not in ("yes", "true", "1"):
-                roads.append((v, u, length, speed, capacity))
+                roads.append((v, u, length, speed, lanes))
 
     if not roads:
         raise ValueError("No usable road segments in extract")
+    points = [(lat, lon) for _, lat, lon in nodes.values()]
+    if junctions_only:
+        kept, roads = merge_bends(len(points), roads)
+        new_id = {old: i for i, old in enumerate(kept)}
+        points = [points[old] for old in kept]
+        roads = [(new_id[u], new_id[v], *rest) for u, v, *rest in roads]
     with open(f"{prefix}.nodes", "w") as out:
-        for _, lat, lon in nodes.values():
+        for lat, lon in points:
             print(lat, lon, file=out)
     with open(f"{prefix}.roads", "w") as out:
-        for u, v, length, speed, capacity in roads:
+        for u, v, length, speed, lanes in roads:
+            capacity = max(1, math.floor(length * lanes / 7.5))
             print(u, v, round(length, 3), speed, capacity, file=out)
-    print(f"{len(nodes)} nodes, {len(roads)} directed roads")
+    print(f"{len(points)} nodes, {len(roads)} directed roads")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source")
     parser.add_argument("prefix")
+    parser.add_argument("--junctions-only", action="store_true",
+                        help="merge road points that are not junctions (for the simulation)")
     args = parser.parse_args()
-    convert(args.source, args.prefix)
+    convert(args.source, args.prefix, args.junctions_only)

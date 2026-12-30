@@ -76,6 +76,7 @@ void router_destroy(Router *r)
         search_destroy(&r->workers[i].backward);
         search_destroy(&r->workers[i].local);
         free(r->workers[i].labels);
+        free(r->workers[i].on_fastest);
     }
     cch_destroy(r->cch);
     free(r->workers);
@@ -156,6 +157,14 @@ int router_batch(Router *r, const Request *requests, size_t n,
         Worker *worker = &r->workers[omp_get_thread_num()];
         out[i] = route_one(r, worker, requests[i], max_paths);
     }
+    return 0;
+}
+
+int router_query(Router *r, int worker, Request request, size_t max_paths, Result *out)
+{
+    if (!r || worker < 0 || worker >= r->worker_count || max_paths < 1 || max_paths > 3 || !out)
+        return -1;
+    *out = route_one(r, &r->workers[worker], request, max_paths);
     return 0;
 }
 

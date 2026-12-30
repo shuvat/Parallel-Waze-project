@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef uint32_t NodeId;
 typedef uint32_t EdgeId;
 typedef uint64_t TimeMs;
@@ -22,6 +26,9 @@ typedef struct {
 
 // Files use zero-based row numbers as IDs. Returns NULL on invalid input.
 RoadGraph *graph_load(const char *nodes_file, const char *roads_file);
+// Build from arrays, which are copied. For synthetic maps without files.
+RoadGraph *graph_create(const Junction *nodes, size_t node_count,
+                        const Road *roads, size_t road_count);
 size_t graph_node_count(const RoadGraph *g);
 size_t graph_edge_count(const RoadGraph *g);
 
@@ -57,6 +64,14 @@ int router_update(Router *r, const Update *changes, size_t n);
 // Release each result before reusing its slot. Paths survive later updates.
 int router_batch(Router *r, const Request *requests, size_t n,
                  size_t max_paths, Result *out);
+// One request from inside the caller's own parallel region. Threads may call this
+// at the same time if each passes a different worker, 0 to workers - 1. Never
+// overlap it with router_update or router_batch. Same results as router_batch.
+int router_query(Router *r, int worker, Request request, size_t max_paths, Result *out);
 void result_destroy(Result *result);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

@@ -44,7 +44,8 @@ Real predictions must come from the simulation.
    the cheapest meeting junction and expands shortcuts into original roads.
 4. [Alternatives](../src/alternatives.c) use bounded searches from the origin
    and back from the destination. The router joins paths through up to 32
-   intermediate junctions. It rejects loops, excessive shared travel time
+   intermediate junctions, one for each distinct path, preferring short paths
+   that leave the fastest one early. It rejects loops, excessive shared travel time
    and local detours. This heuristic can return fewer than three paths.
 
 ## Where synchronization matters
