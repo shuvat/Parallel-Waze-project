@@ -1,10 +1,27 @@
 # Parallel Waze
 
+The project has two parts that build together:
+
+- **Routing library** (C17, `include/`, `src/`): road graph, Dijkstra, CCH, alternatives.
+- **Traffic simulation** (C++17, `sim/`): vehicles, booking boards, congestion and
+  rerouting. See the [simulation guide (Hebrew)](sim/README.md).
+
+```sh
+make                    # builds build/waze
+make test               # tests of both parts
+./build/waze --vehicles 35000 --mode booking --threads 4
+./build/waze --map data/monaco --vehicles 9000
+./build/waze --help
+make bench-sim          # simulation benchmarks, a few minutes
+```
+
+The rest of this file describes the routing library.
+
 Start with the [routing walkthrough](docs/routing-walkthrough.md) for a
 worked trip and the synchronization decisions. For integration, see the
 [simulation handoff](#simulation-handoff).
 
-The routing library uses C17. Run `make test` from the repository root.
+The routing library uses C17. Run `make test-routing` from the repository root.
 You need Make and GCC with OpenMP. The Makefile defaults to `gcc-15` on macOS and `gcc` on Linux.
 Override with `make CC=your-compiler test`.
 
@@ -38,9 +55,16 @@ Updates apply together or fail together. Destroy the router before its graph.
 
 Request two or three paths to look for alternatives through intermediate
 junctions. The router checks up to 32 candidates within 25% of the fastest
-time. It rejects loops, routes sharing over 80% of an accepted route's time,
+time. Junctions that give the same path count once. Candidates are ranked by
+twice their time plus the time they share with the fastest path, so that short
+routes that leave it early come first. It rejects loops, routes sharing over 80% of an accepted route's time,
 and avoidable local detours around the intermediate junction. Fewer paths
 may qualify. The simulation chooses among them using predicted traffic.
+
+The batch call must come from one thread. A caller that already runs a parallel
+region uses `router_query(router, worker, request, max_paths, &result)` instead.
+Each thread passes its own worker number. `graph_create` builds a graph from
+arrays instead of files.
 
 ## Demo and measurements
 
@@ -76,7 +100,8 @@ fixed. The router expands shortcuts back to the original road IDs.
 
 ### Sample grid results
 
-This historical [benchmark run](docs/grid-benchmark.csv) used an eight-core Apple M2,
+This historical [benchmark run](docs/grid-benchmark.csv) predates the current ranking of
+alternatives. It used an eight-core Apple M2,
 GCC 15.2.0, `-O3 -fopenmp`, serial CCH refreshes, 576 junctions and 2,162 directed roads. Each
 round changed 21 road costs (about 1%). These are median milliseconds for
 the update and all requests together, excluding one-time setup.
@@ -120,8 +145,15 @@ roundabouts and car access tags set to `no` or `private`. It skips missing
 coordinates and excludes footpaths and private roads. Numeric speed limits
 use km/h unless marked mph. Missing speeds use the road-class defaults in
 [the converter](tools/import_osm.py). Capacity assumes one vehicle per
-7.5 metres per direction, rounded down with a minimum of one. This is a
+7.5 metres per lane, rounded down with a minimum of one. The lane count comes from
+the `lanes` tag, or a default by road class. This is a
 simulation model without turn restrictions or conditional traffic rules.
+
+For the simulation add `--junctions-only`. It joins the points that only draw a
+bend, so a road runs from junction to junction. Otherwise most segments are
+shorter than a car. `data/monaco` was made this way from an old (2012) extract in the
+[GraphHopper test files](https://github.com/graphhopper/graphhopper/tree/master/core/files):
+446 junctions and 865 directed roads.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 available under the Open Database License.
